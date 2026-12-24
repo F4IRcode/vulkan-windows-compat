@@ -1,0 +1,22 @@
+# CMake
+/build/
+/out/
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+x64/
+Debug/
+Release/
+
+# Vulkan SDK and tooling
+.vulkan/
+
+# Local diagnostics
+*.log
