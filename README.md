@@ -1,33 +1,31 @@
 # Vulkan Windows Compat
 
-A research and engineering project for making Vulkan applications work on Windows through reusable and replaceable backends.
+A research and engineering project for building an open-source, native Vulkan driver path for Windows, starting with Intel Haswell integrated graphics.
 
-## What this project is
+## Project direction
 
-This project does **not** pretend that Linux's Intel Vulkan driver can be copied directly to Windows. Linux Mesa drivers depend on DRM, kernel ioctls, `/dev/dri`, and the Linux GPU memory/synchronization model. Windows uses WDDM.
+The final target is **native Vulkan**, not Vulkan-to-D3D11 or Vulkan-to-D3D12 translation.
 
-The project therefore starts with a practical layered design:
+Linux Mesa code cannot be copied directly to Windows because its hardware drivers depend on Linux DRM, kernel ioctls, /dev/dri, and Linux memory/synchronization. Windows uses WDDM, so this project separates reusable Mesa compiler/command-generation code from a new Windows backend.
 
-- detect and use an existing native Windows Vulkan ICD when available;
-- support Mesa's `dzn` Vulkan-over-D3D12 backend where the GPU supports D3D12;
-- support `lavapipe` as a software fallback;
-- provide diagnostics for Vulkan features and extensions;
-- keep a future legacy-hardware backend boundary for devices that need a custom implementation.
+The practical fallback paths remain useful for testing:
+
+- native vendor Vulkan ICD when already available;
+- Mesa dzn for Vulkan over D3D12;
+- lavapipe for software Vulkan.
+
+Those are diagnostics and compatibility paths. The long-term target is the native driver described in [docs/native-driver-plan.md](docs/native-driver-plan.md).
 
 ## Current status
 
-The first milestone is a Windows Vulkan probe. It enumerates:
+The repository currently contains:
 
-- Vulkan loader and instance version;
-- physical devices;
-- vendor/device IDs;
-- device types;
-- supported API versions;
-- Windows surface support;
-- Vulkan Video encode extensions;
-- external-memory and synchronization extensions.
+- a Windows Vulkan device and extension probe;
+- a backend capability model;
+- a native-driver architecture and implementation plan;
+- a Windows GitHub Actions build.
 
-This is intentionally small and testable. It gives us reliable information about what a Windows machine can actually expose before attempting a compatibility backend.
+The probe enumerates the Vulkan loader, physical devices, vendor/device IDs, API versions, Win32 surface support, external-memory extensions, and Vulkan Video extensions. It does not modify the installed display driver.
 
 ## Build on Windows
 
@@ -38,47 +36,58 @@ Requirements:
 - CMake 3.24 or newer;
 - Vulkan SDK.
 
-Then:
+Then run:
 
 ```powershell
 cmake -S . -B build -A x64
 cmake --build build --config Release
-.uildReleasewc-probe.exe
+.\\build\\Release\\vwc-probe.exe
 ```
 
-The probe uses the installed Vulkan loader and does not modify system drivers.
-
-## Architecture
+## Native driver architecture
 
 ```text
 Vulkan application
         |
         v
-Vulkan loader / ICD selection
+Windows Vulkan loader
         |
-        +--> Native vendor ICD
-        +--> Mesa dzn (Vulkan -> D3D12)
-        +--> lavapipe (CPU fallback)
-        +--> future legacy backend
+        v
+Open-source Vulkan ICD/UMD
+        |
+        +--> Mesa NIR and Intel shader compiler
+        +--> Haswell command generation
+        +--> Windows memory and synchronization backend
+        |
+        v
+WDDM KMD or a verified compatible KMD
+        |
+        v
+Intel GPU
 ```
 
-A true native port of Mesa ANV would require a WDDM user-mode driver and a compatible kernel-mode driver. That is a much larger project than an application-level compatibility layer.
+A complete hardware driver may require both a user-mode driver and a kernel-mode display miniport. The first milestone is deliberately smaller: load an ICD, enumerate the adapter, create a device, submit a no-op command, and only then implement rendering.
 
 ## Roadmap
 
-- [x] Create a Windows-focused project boundary.
+- [x] Create the Windows-focused project boundary.
 - [x] Add a Vulkan device and extension probe.
-- [ ] Add automated Windows builds.
-- [ ] Detect and document `dzn` and `lavapipe` deployment.
-- [ ] Add a backend capability model.
-- [ ] Add a minimal Vulkan-to-D3D12 compatibility experiment.
-- [ ] Investigate legacy Intel hardware separately.
-- [ ] Only consider a native WDDM ICD after the translation path is measured.
+- [x] Document the native driver architecture.
+- [x] Add automated Windows builds.
+- [ ] Add the native ICD JSON and loader smoke test.
+- [ ] Audit Mesa ANV and Intel Haswell code for reusable components.
+- [ ] Implement physical-device enumeration in the native ICD.
+- [ ] Implement WDDM memory and synchronization.
+- [ ] Submit a no-op command buffer.
+- [ ] Render a triangle.
+- [ ] Present to a Win32 window.
+- [ ] Run Vulkan conformance subsets.
+- [ ] Benchmark against the native Intel D3D11 driver.
 
 ## Important limitation
 
-Older Intel Haswell graphics, such as HD 4400, generally do not have a supported native Intel Vulkan driver on Windows and do not expose the D3D12 baseline needed by `dzn`. This project can diagnose that situation and use software Vulkan, but hardware acceleration on that exact device would require a dedicated driver/backend effort.
+Older Intel Haswell graphics, such as HD 4400, generally do not have a supported native Intel Vulkan driver on Windows. Hardware acceleration therefore requires a dedicated Windows driver/backend effort; lavapipe can provide compatibility but uses the CPU.
 
 ## License
 
-MIT for the original code in this repository. Mesa code, if imported later, will retain its original license and notices.
+Original code in this repository is MIT licensed. Any Mesa code imported later will retain its original copyright, license, and notices.
