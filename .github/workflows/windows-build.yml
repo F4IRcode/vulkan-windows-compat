@@ -16,7 +16,13 @@ jobs:
 
       - name: Install Vulkan SDK
         shell: pwsh
-        run: choco install vulkan-sdk --no-progress --yes
+        run: |
+          choco install vulkan-sdk --no-progress --yes
+          $sdk = Get-ChildItem "C:\VulkanSDK" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8
+          "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Configure
         shell: pwsh
